@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gas detrás del choke 3D</title>
+<style>
+:root{--bg:#0a1320;--pn:#0f1d2f;--line:#1f3149;--ink:#e8eef3;--dim:#9fb3c8;--ok:#2fd27a;--bad:#e04545}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,system-ui,Arial,sans-serif}
+main{max-width:1200px;margin:0 auto;padding:18px 14px 40px}h1{font-size:22px;margin:0 0 4px}.lead{color:var(--dim);margin:0 0 14px;font-size:14px;line-height:1.5}
+.lay{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:14px;align-items:start}.stk{position:sticky;top:8px}
+@media(max-width:900px){.lay{grid-template-columns:minmax(0,1fr)}.stk{top:0;z-index:3;background:var(--bg);padding-bottom:6px}}
+.v3{position:relative;height:460px;border-radius:14px;overflow:hidden;background:radial-gradient(circle at 50% 30%,#1b3352,#0a1320 80%);border:1px solid var(--line);touch-action:none}
+@media(max-width:900px){.v3{height:44vh;min-height:260px}}
+.v3 canvas{display:block;max-width:100%}.stk,.pn{min-width:0}html,body{overflow-x:hidden}#views{flex-wrap:wrap}.tg{position:absolute;pointer-events:none;transform:translate(-50%,-100%);background:#0a1320e6;border:1px solid #3a5576;color:#cfe0f2;font-size:11px;padding:2px 7px;border-radius:6px;white-space:nowrap}
+.tg.k{border-color:#ff8a2a;color:#fff;font-size:12px}.tg.bad{border-color:#e04545;background:#3a0f12ee;color:#fff}.tg.ok{border-color:#2fd27a;background:#0e2a1cee;color:#fff}
+#views{position:absolute;left:8px;right:8px;top:8px;display:flex;gap:6px;flex-wrap:wrap;z-index:2}.ctl{position:absolute;right:8px;bottom:8px;display:flex;gap:6px}
+button{background:#122238;border:1px solid var(--line);color:var(--ink);border-radius:8px;min-height:32px;padding:0 10px;font:inherit;font-size:12.5px;cursor:pointer}button.on{background:#ff6a1a;border-color:#ff6a1a;color:#111;font-weight:700}
+.pn{background:var(--pn);border:1px solid var(--line);border-radius:14px;padding:14px}
+.hmi{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px}.ro{background:#0a1626;border:1px solid var(--line);border-radius:8px;padding:6px 8px}.ro small{display:block;color:var(--dim);font-size:11px}.ro b{font-family:"IBM Plex Mono",monospace;font-size:18px}.ro.ok{border-color:var(--ok)}.ro.bad{border-color:var(--bad)}
+.bar{height:8px;background:#1b2b3f;border-radius:9px;position:relative;overflow:hidden;margin:4px 0 2px}.bar i{position:absolute;left:0;top:0;bottom:0;border-radius:9px}.bar u{position:absolute;top:0;bottom:0;width:2px;background:#fff8}
+label{display:flex;justify-content:space-between;font-size:13px;margin-top:12px;color:var(--dim)}label b{color:var(--ink);font-family:"IBM Plex Mono",monospace}input[type=range]{width:100%;accent-color:#ff6a1a}
+.chk{justify-content:flex-start;gap:8px;align-items:center}.chk input{width:20px;height:20px;accent-color:#ff6a1a}
+.ex{font-size:13.5px;line-height:1.5;color:#cfe0f2;margin:12px 0 0;border-left:3px solid #4fb3ff;padding-left:10px}.ex p{margin:0 0 8px}
+.leg{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--dim);margin-top:8px}.leg i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+html,body{height:100%;overflow:hidden;background:transparent}.v3{height:100vh!important;min-height:0!important;border:0;border-radius:0}#views button{min-height:30px;font-size:12px;background:#122238dd}#views button.on{background:#ff6a1a;color:#111}</style></head><body><div class="v3" id="v3">
+  <div id="views"><button data-v="all" class="on">Toda la línea</button><button data-v="ch">Choke por dentro</button><button data-v="cor">Coriolis</button><button data-v="bpv">BPV por dentro</button></div>
+  <div id="cst" class="tg" style="position:absolute;left:8px;bottom:10px;transform:none;font-size:12px"></div><div class="ctl"><button id="bLab">Nombres</button><button id="bRst">⌖</button></div></div>
+ 
+<script src="vendor/three.min.js"></script><script src="mpd3d-lib.js"></script>
+<script>
+const T=THREE,$=id=>document.getElementById(id);
+const SGm=9/8.33,QM=500,S={auto:true,cu:40,bp:0,gi:2,lab:false};
+function st(){if(EXT){const P1=EXT.P1,pB=EXT.pB,E=(P1+14.7)/(pB+14.7),Et=(P1+14.7)/14.7,gv=v=>S.gi*v/(S.gi*v+(100-S.gi))*100;return {u:EXT.u,P1,pB,prv:EXT.prv,E,Et,G:gv(E),Gt:gv(Et)}}const pB=S.bp;let u,P1,prv=false;if(S.auto){u=QM/Math.sqrt(Math.max(1,(300-pB))/SGm);P1=300}else{u=S.cu;P1=pB+SGm*(QM/u)**2;if(P1>800){P1=800;prv=true}}
+ const E=(P1+14.7)/(pB+14.7),Et=(P1+14.7)/14.7,gv=v=>S.gi*v/(S.gi*v+(100-S.gi))*100;return {u,P1,pB,prv,E,Et,G:gv(E),Gt:gv(Et)}}
+/* escena */
+const host=$('v3'),R=new T.WebGLRenderer({antialias:true,alpha:true});R.setPixelRatio(Math.min(2,devicePixelRatio));host.prepend(R.domElement);
+const sc=new T.Scene(),cam=new T.PerspectiveCamera(36,1,.1,300);sc.add(new T.HemisphereLight(0xdce9ff,0x1a2b40,.95));const dl=new T.DirectionalLight(0xffffff,.85);dl.position.set(6,12,9);sc.add(dl);
+const M=(c,o={})=>new T.MeshStandardMaterial({color:c,metalness:.4,roughness:.45,...o});
+const glass=c=>new T.MeshStandardMaterial({color:c,transparent:true,opacity:.18,depthWrite:false,metalness:.1,roughness:.2,side:T.DoubleSide});
+const add=(g,m,p)=>{const o=new T.Mesh(g,m);if(p)o.position.set(...p);sc.add(o);return o};
+const PR=.42;/* radio de tubería */
+function pipe(a,b,mat){const A=new T.Vector3(...a),B=new T.Vector3(...b),L=A.distanceTo(B),m=new T.Mesh(new T.CylinderGeometry(PR,PR,L,28,1,true),mat);m.position.copy(A).add(B).multiplyScalar(.5);m.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),B.clone().sub(A).normalize());sc.add(m);return m}
+function flange(x,y=0,ax='x'){const f=add(new T.CylinderGeometry(.68,.68,.16,28),M(0x8796a8),[x,y,0]);if(ax==='x')f.rotation.z=Math.PI/2;return f}
+const hiM=glass(0xff6a1a),loM=glass(0x4fb3ff),midM=glass(0x7fb0d8);
+/* tramo de alta: del pozo al choke */
+const K=MPD3D(T,sc);const CHX=-6.5;
+pipe([-15,0,0],[CHX-.65,0,0],hiM);flange(-15);
+/* choke MPD CXP3 (API 16C) montado en sus bloques: entrada lateral, nariz y asiento */
+const CHK=K.chokeInline(CHX,0,0);K.cad(CHK.g);
+/* tramo de baja: choke → Coriolis (vertical, flujo hacia arriba) → BPV */
+pipe([CHX+3.85,0,0],[.6,0,0],loM);
+const corN0=sc.children.length;
+/* Coriolis (como el nivel 3.1) */
+const CX=.6,NX=1.05;const corM=glass(0xb9c3cc);corM.opacity=.2;
+{const m=add(new T.CylinderGeometry(.42,.42,2*NX+.8,28),M(0x9aa6b3,{transparent:true,opacity:.4,depthWrite:false}),[CX,0,0]);m.rotation.z=Math.PI/2;flange(CX-1.5);flange(CX+1.5);
+ const CP=[[-NX,-.5],[-NX,-2.9],[-.55,-3.55],[.55,-3.55],[NX,-2.9],[NX,-.5]].map(([x,y])=>new T.Vector3(CX+x,y,0));
+ for(let i=0;i<CP.length-1;i++){const a=CP[i],b=CP[i+1],L=a.distanceTo(b),c=new T.Mesh(new T.CylinderGeometry(.5,.5,L,24,1,true),corM);c.position.copy(a).add(b).multiplyScalar(.5);c.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),b.clone().sub(a).normalize());c.scale.z=1.4;sc.add(c)}
+ for(let i=1;i<CP.length-1;i++){const j=new T.Mesh(new T.SphereGeometry(.5,24,12),corM);j.position.copy(CP[i]);j.scale.z=1.4;sc.add(j)}}
+const CU=new T.CatmullRomCurve3([[-NX,-.1],[-NX,-1.4],[-NX,-2.7],[-.8,-3.25],[-.4,-3.5],[0,-3.52],[.4,-3.5],[.8,-3.25],[NX,-2.7],[NX,-1.4],[NX,-.1]].map(([x,y])=>new T.Vector3(CX+x,y,0)),false,'centripetal');
+const tubes=[];for(const sg of [1,-1]){const g=new T.TubeGeometry(CU,90,.17,12,false);g.translate(0,0,sg*.24);const base=g.attributes.position.array.slice();const m=new T.Mesh(g,new T.MeshStandardMaterial({color:0xd9e2ea,metalness:.3,roughness:.2,transparent:true,opacity:.38,depthWrite:false}));sc.add(m);tubes.push({g,base,sg})}
+const corLamp=add(new T.SphereGeometry(.22,16,12),new T.MeshBasicMaterial({color:0x2fd27a}),[CX,1.05,0]);add(new T.CylinderGeometry(.08,.08,.6,10),M(0x8796a8),[CX,.6,0]);
+/* Coriolis montado VERTICAL (bandera), flujo hacia arriba: los recortes no se asientan en los tubos sin flujo */
+const COR=new T.Group();COR.position.set(CX,2,0);COR.rotation.z=Math.PI/2;sc.add(COR);const CORI=new T.Group();CORI.position.x=-CX;COR.add(CORI);
+for(const o of sc.children.slice(corN0).filter(o=>o!==COR))CORI.add(o);
+const F=v=>new T.Vector3(CX-v.y,2+(v.x-CX),v.z),FI=v=>new T.Vector3(CX+(v.y-2),-(v.x-CX),v.z);
+const XR=5.3;pipe([CX,0,0],[CX,.5,0],loM);pipe([CX,3.5,0],[CX,4.2,0],loM);pipe([CX,4.2,0],[XR,4.2,0],loM);pipe([XR,4.2,0],[XR,0,0],loM);
+for(const p of [[CX,0,0],[CX,4.2,0],[XR,4.2,0],[XR,0,0]])add(new T.SphereGeometry(PR,20,14),loM,p);
+/* BPV en corte (válvula de resorte) */
+const BX=7.1,BS=.8,BY=1.25*BS;/* BPV de resorte en corte tipo CAD (cuerpo con cuarto removido y achurado), entrada por abajo y salida lateral */
+const BPV=K.psv(BX,BY,0,BS);K.cad(BPV.g);const BO=BX+1.35*BS;
+pipe([XR,0,0],[BX,0,0],loM);add(new T.SphereGeometry(PR,20,14),loM,[BX,0,0]);
+const bpvN0=sc.children.length;pipe([BO,BY,0],[BO+.6,BY,0],glass(0x9fc8e8));pipe([BO+.6,BY,0],[BO+.6,0,0],glass(0x9fc8e8));add(new T.SphereGeometry(PR,20,14),glass(0x9fc8e8),[BO+.6,BY,0]);add(new T.SphereGeometry(PR,20,14),glass(0x9fc8e8),[BO+.6,0,0]);
+const BPVON=[BPV.g,...sc.children.slice(bpvN0)];
+/* sin BPV instalada (pasos 1 y 2): la línea sigue recta del Coriolis a las temblorinas */
+const bpvN1=sc.children.length;pipe([BX,0,0],[BO+.6,0,0],glass(0x9fc8e8));const BPVOFF=sc.children.slice(bpvN1);
+pipe([BO+.6,0,0],[14,0,0],glass(0x9fc8e8));
+let BPVIN=false;function setBPV(on){BPVIN=on;BPVON.forEach(o=>o.visible=on);BPVOFF.forEach(o=>o.visible=!on);const b=document.querySelector('#views button[data-v=bpv]');if(b)b.style.display=on?'':'none';if(!on&&VG.t&&document.querySelector('#views button.on[data-v=bpv]'))go('all')}
+const tank=add(new T.BoxGeometry(2.6,1.6,2.2),M(0x34465c,{transparent:true,opacity:.5}),[15.4,-.4,0]);
+/* manómetros */
+function gauge(x,y,max){const g=new T.Group();g.position.set(x,y,0);sc.add(g);const s=new T.Mesh(new T.CylinderGeometry(.06,.06,.5,8),M(0x8796a8));s.position.y=-.25;g.add(s);
+ const d=new T.Mesh(new T.CylinderGeometry(.42,.42,.12,28),M(0xf2f4f7));d.rotation.x=Math.PI/2;d.position.y=.3;g.add(d);const r=new T.Mesh(new T.TorusGeometry(.42,.05,8,28),M(0x2a2f36));r.position.y=.3;r.position.z=.06;g.add(r);
+ const nd=new T.Mesh(new T.BoxGeometry(.04,.34,.02),new T.MeshBasicMaterial({color:0xe04545}));nd.geometry.translate(0,.15,0);nd.position.set(0,.3,.08);g.add(nd);g.userData={nd,max};return g}
+const g1=gauge(-10.5,.95,400),g2=gauge(-1.4,.95,100);
+/* desplazamiento del tubo en un punto (para que las partículas vayan dentro del tubo que vibra) */
+let TDA=0,TDT=0,TDB=0;let TNOW=0;const TD=p=>{const s=Math.max(0,Math.min(1,(p.x-(CX-NX))/(2*NX)));return TDA*Math.sin(Math.PI*s)*Math.sin(TDT)*(1+TDB*.8*Math.sin(TNOW/70+s*36))};
+/* partículas a lo largo de la ruta */
+const ROUTE=[new T.Vector3(-15,0,0),...CHK.path,new T.Vector3(CX,0,0),F(new T.Vector3(CX-NX,0,0))];
+const PATH=new T.CurvePath();for(let i=0;i<ROUTE.length-1;i++)PATH.add(new T.LineCurve3(ROUTE[i],ROUTE[i+1]));
+const CUW=new T.CatmullRomCurve3(CU.points.map(F),false,'centripetal');PATH.add(new T.LineCurve3(F(new T.Vector3(CX-NX,0,0)),CUW.getPointAt(0)));PATH.add(CUW);
+for(const [a,b] of [[[CUW.getPointAt(1).x,CUW.getPointAt(1).y],[CX,4.2]],[[CX,4.2],[XR,4.2]],[[XR,4.2],[XR,0]],[[XR,0],[BX,0]],[[BX,0],[BX,BY-.2]],[[BX,BY-.2],[BX+.25,BY+.12]],[[BX+.25,BY+.12],[BO,BY]],[[BO,BY],[BO+.6,BY]],[[BO+.6,BY],[BO+.6,0]],[[BO+.6,0],[14.6,0]]])PATH.add(new T.LineCurve3(new T.Vector3(...a,0),new T.Vector3(...b,0)));
+const PATH0=new T.CurvePath();for(const c of PATH.curves){PATH0.add(c);if(c.v2&&Math.abs(c.v2.x-BX)<1e-6&&Math.abs(c.v2.y)<1e-6&&c.v1&&c.v1.y===0)break}PATH0.add(new T.LineCurve3(new T.Vector3(BX,0,0),new T.Vector3(14.6,0,0)));
+const NS=3000,LUT=[],LUT0=[];for(let i=0;i<=NS;i++){LUT.push(PATH.getPointAt(i/NS));LUT0.push(PATH0.getPointAt(i/NS))}const PAT=u=>(BPVIN?LUT:LUT0)[Math.min(NS,Math.max(0,Math.round(u*NS)))];
+const xChoke=CHK.seat.x,xBPV=BX+.2;
+const gM=new T.MeshStandardMaterial({color:0xffffff,transparent:true,opacity:.85,roughness:.15,metalness:.05,emissive:0xffffff,emissiveIntensity:.15}),mM=M(0x9a6a3a,{roughness:.8});
+const PS=new T.SphereGeometry(1,14,10),parts=[];
+for(let i=0;i<260;i++){const gas=i%7===0;const m=new T.Mesh(PS,gas?gM:mM);sc.add(m);parts.push({m,u:Math.random(),gas,tb:(i>>1)%2?1:-1,off:new T.Vector3(0,(Math.random()-.5)*.5,(Math.random()-.5)*.5)})}
+/* cámara */
+const V={az:-.35,el:.32,d:34,tgt:new T.Vector3(0,-.6,0)},VG={};const VIEWS={all:{az:-.35,el:.32,d:34,t:[0,-.6,0]},ch:{az:.3,el:.42,d:6,t:[CHX+.4,2.5,0]},cor:{az:-.5,el:.15,d:11,t:[CX+1.6,2,0]},bpv:{az:-.35,el:.2,d:7.5,t:[BX+.4,BY+.6,0]}};
+function setCam(){const fit=Math.max(1,1.55/Math.max(.3,cam.aspect));const D=V.d*fit;cam.position.set(V.tgt.x+D*Math.cos(V.el)*Math.sin(V.az),V.tgt.y+D*Math.sin(V.el),V.tgt.z+D*Math.cos(V.el)*Math.cos(V.az));cam.lookAt(V.tgt)}
+function go(k){const v=VIEWS[k];Object.assign(VG,{az:v.az,el:v.el,d:v.d,t:new T.Vector3(...v.t)});document.querySelectorAll('#views button').forEach(b=>b.classList.toggle('on',b.dataset.v===k))}
+document.querySelectorAll('#views button').forEach(b=>b.onclick=()=>go(b.dataset.v));$('bRst').onclick=()=>go('all');$('bLab').onclick=e=>{S.lab=e.target.classList.toggle('on')};
+const ptr=new Map();let drag=null,pinch=null;
+const PAN=(dx,dy)=>{VG.az=null;const k=V.d*.0016,rt=new T.Vector3(),upv=new T.Vector3();cam.matrixWorld.extractBasis(rt,upv,new T.Vector3());V.tgt.addScaledVector(rt,-dx*k).addScaledVector(upv,dy*k)};
+R.domElement.addEventListener('pointerdown',e=>{R.domElement.setPointerCapture(e.pointerId);ptr.set(e.pointerId,{x:e.clientX,y:e.clientY});VG.az=null;if(ptr.size===2){const [a,b]=[...ptr.values()];pinch={d:Math.hypot(a.x-b.x,a.y-b.y),v:V.d}}drag={x:e.clientX,y:e.clientY,pan:e.button===2||e.shiftKey||e.ctrlKey}});R.domElement.addEventListener('contextmenu',e=>e.preventDefault());
+R.domElement.addEventListener('pointermove',e=>{if(!ptr.has(e.pointerId))return;ptr.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pinch&&ptr.size===2){const [a,b]=[...ptr.values()];V.d=Math.min(60,Math.max(4,pinch.v*pinch.d/Math.hypot(a.x-b.x,a.y-b.y)));const mx=(a.x+b.x)/2,my=(a.y+b.y)/2;if(pinch.mx!=null)PAN(mx-pinch.mx,my-pinch.my);pinch.mx=mx;pinch.my=my;return}if(!drag)return;if(drag.pan){PAN(e.clientX-drag.x,e.clientY-drag.y);drag.x=e.clientX;drag.y=e.clientY;return}V.az-=(e.clientX-drag.x)*.007;V.el=Math.min(1.5,Math.max(-1.2,V.el+(e.clientY-drag.y)*.005));drag={x:e.clientX,y:e.clientY}});
+const up=e=>{ptr.delete(e.pointerId);if(ptr.size<2)pinch=null;drag=null};R.domElement.addEventListener('pointerup',up);R.domElement.addEventListener('pointercancel',up);
+R.domElement.addEventListener('wheel',e=>{e.preventDefault();VG.az=null;V.d=Math.min(60,Math.max(4,V.d*(e.deltaY>0?1.1:.9)))},{passive:false});
+/* etiquetas */
+const LB=[['Del pozo (RCD) · alta presión',()=>new T.Vector3(-12,.9,0),''],['Choke MPD',()=>CHK.top.clone().add(new T.Vector3(0,.6,0)),'k'],['Manómetro SBP',()=>new T.Vector3(-10.5,1.8,0),''],['Manómetro en el Coriolis',()=>new T.Vector3(-1.4,1.8,0),''],['BPV',()=>new T.Vector3(BX,BY+3.3*BS,0),'k'],['MGS / temblorinas',()=>new T.Vector3(15.4,.8,0),'']];
+const tags=LB.map(([t,,c])=>{const d=document.createElement('div');d.className='tg '+(c==='k'?'k':'');d.textContent=t;host.appendChild(d);return d});
+function proj(v){const p=v.clone().project(cam);return [(p.x+1)/2*host.clientWidth,(1-p.y)/2*host.clientHeight,p.z]}
+/* estado desde el juego */
+let EXT=null;const EN={'Toda la línea':'Whole line','Choke por dentro':'Choke inside','Coriolis':'Coriolis','BPV por dentro':'BPV inside','Nombres':'Labels'};let LANG='es';
+function setLang(l){if(l===LANG)return;LANG=l;document.querySelectorAll('#views button,.ctl button').forEach(b=>{b.dataset.es=b.dataset.es||b.textContent;b.textContent=l==='en'&&EN[b.dataset.es]?EN[b.dataset.es]:b.dataset.es})}
+addEventListener('message',e=>{const d=e.data;if(!d||d.type!=='gv')return;EXT=d;S.bp=d.pB;S.gi=d.gi??2;if((d.bpv!==false)!==BPVIN)setBPV(d.bpv!==false);if(d.lang)setLang(d.lang)});
+/* loop */
+let last=performance.now(),LW=0,LH=0,th=0;
+function resize(){LW=host.clientWidth;LH=host.clientHeight;R.setSize(LW,LH);cam.aspect=LW/LH;cam.updateProjectionMatrix()}
+setCam();
+function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;if(host.clientWidth!==LW||host.clientHeight!==LH)resize();
+ if(VG.az!=null){const k=Math.min(1,dt*4);let da=VG.az-V.az;V.az+=da*k;V.el+=(VG.el-V.el)*k;V.d+=(VG.d-V.d)*k;V.tgt.lerp(VG.t,k);if(Math.abs(da)<.002&&Math.abs(VG.d-V.d)<.02)VG.az=null}setCam();
+ const s=st(),ok=s.G<=10;
+ /* choke: tapón sube con la apertura */
+ CHK.set(s.u);
+ /* BPV: resorte comprimido según ajuste; disco levantado por el flujo si hay BPV */
+ BPV.set(S.bp>0?.26:.71,S.bp/100);
+ /* manómetros */
+ g1.userData.nd.rotation.z=-(-2.2+4.4*Math.min(1,s.P1/g1.userData.max));g2.userData.nd.rotation.z=-(-2.2+4.4*Math.min(1,s.pB/g2.userData.max));
+ /* tubos del Coriolis */
+ th+=dt*2*Math.PI*.9;const bad=Math.max(0,Math.min(1,(s.G-10)/15));const A=.15*(1-.45*bad);TDA=A;TDT=th;TDB=bad;TNOW=now;
+ for(const t of tubes){const p=t.g.attributes.position,a=p.array,b=t.base;for(let i=0;i<=90;i++){const sv=i/90,d=t.sg*A*Math.sin(Math.PI*sv)*Math.sin(th)*(1+bad*.8*Math.sin(now/70+i*.4));for(let j=0;j<=12;j++){const k=(i*13+j)*3;a[k+2]=b[k+2]+d}}p.needsUpdate=true}
+ corLamp.material.color.setHex(ok?0x2fd27a:(Math.sin(now/180)>0?0xe04545:0x5a1a1a));corM.color.setHex(ok?0xb9c3cc:0xe08080);
+ /* partículas: velocidad y tamaño de burbuja según la presión local */
+ const v0=.06,r0=.075;
+ for(const q of parts){const p=PAT(q.u);const zone=p.x<xChoke?0:p.x<xBPV?1:2;const E=zone===0?1:zone===1?s.E:s.Et;const mix=((100-S.gi)+S.gi*E)/100;
+  q.u+=dt*v0*mix*(zone===0?1:1);if(q.u>=1)q.u-=1;
+  const pl=FI(p);const inCor=p.x>CX+.02&&p.x<XR-.3&&p.y>.9&&p.y<3.15&&pl.y<-.02;let off=q.off;if(inCor){const dz=q.tb*.24*Math.min(1,-pl.y/.4);const w=F(pl);q.m.position.set(w.x,w.y,p.z+dz+q.tb*TD(pl))}else q.m.position.copy(p).add(off);const r=q.gas?Math.min(inCor?.13:.34,r0*Math.cbrt(E)*Math.cbrt(Math.max(.5,S.gi)/2)):(inCor?.04:.045);q.m.scale.setScalar(r);q.m.visible=q.gas?S.gi>0:true}
+ R.render(sc,cam);{const e=$('cst'),k=(ok?'ok':'bad')+s.G.toFixed(1);if(e.dataset.k!==k){e.dataset.k=k;e.className='tg '+(ok?'ok':'bad');e.textContent=`Coriolis · GVF ${s.G.toFixed(1)} % · ${ok?(LANG==='en'?'good reading':'lectura buena'):(LANG==='en'?'reading lost':'pierde lectura')}`}}
+ LB.forEach(([t,fn,c],i)=>{const [x,y,z]=proj(fn());const el=tags[i];const show=((S.lab&&(c||host.clientWidth>600))||c==='cor')&&z<1&&(t!=='BPV'||BPVIN);el.style.display=show?'block':'none';el.style.left=x+'px';el.style.top=y+'px';if(c==='cor'){el.className='tg '+(ok?'ok':'bad');el.textContent=ok?`Coriolis · GVF ${s.G.toFixed(1)} % · lectura buena`:`Coriolis · GVF ${s.G.toFixed(1)} % · pierde lectura`}});
+ requestAnimationFrame(loop)}
+setBPV(self===top);/* dentro del juego empieza sin BPV hasta que el nivel diga que ya está instalada */requestAnimationFrame(loop);
+</script></body></html>
