@@ -752,7 +752,7 @@ function demo(){const j=4,d={size:4,conn:'B5'};B.def={...B.def,...d};place(0,j,'
 /* ---- enlace con el P&ID del nivel (index.html): estado de válvulas en ambos sentidos ---- */
 function emitSt(){if(!(LVG&&self!==top))return;const st={};for(const v of VAL)st[v[0]]=stOf(v[0]);parent.postMessage({type:'vstate',fp:LVG,st,ann:A.ann,sel:A.selV||null,wrong:[...A.wrong]},'*')}
 const FOC=(()=>{const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d');x.strokeStyle='#ffd23f';x.lineWidth=9;x.beginPath();x.arc(64,64,52,0,7);x.stroke();x.strokeStyle='rgba(255,210,63,.35)';x.lineWidth=18;x.beginPath();x.arc(64,64,40,0,7);x.stroke();
- const sp=new T.Sprite(new T.SpriteMaterial({map:new T.CanvasTexture(c),depthTest:false,transparent:true}));sp.renderOrder=999;sp.visible=false;SA.add(sp);return sp})();
+ const sp=new T.Sprite(new T.SpriteMaterial({map:new T.CanvasTexture(c),depthTest:false,transparent:true}));sp.renderOrder=999;sp.visible=false;sp.raycast=()=>{};SA.add(sp);return sp})();/* sin raycast: no estorba al recorrido ni a los toques */
 let focT=0;
 function focusV(id){const o=VM[id];if(!o)return;tourStop();V.tour=false;A.selV=id;const z=(VAL.find(v=>v[0]===id)||[])[1];if(z==='W'||z==='rcm')V.xray=true;
  const f0=V.tgt.clone(),z0=V.zoom,z1=Math.max(9,Math.min(14,V.zoom<4?9:V.zoom)),t0=performance.now();FOC.position.copy(o.p);FOC.visible=true;focT=t0;
