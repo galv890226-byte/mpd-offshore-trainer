@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Prueba de presión 3D</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:transparent;font-family:Inter,system-ui,Arial,sans-serif;color:#e8eef3}
+.v3{position:relative;height:100vh;overflow:hidden;background:radial-gradient(circle at 50% 30%,#1b3352,#0a1320 80%);touch-action:none}.v3 canvas{display:block;max-width:100%}
+.tg{position:absolute;pointer-events:none;transform:translate(-50%,-100%);background:#0a1320e6;border:1px solid #3a5576;color:#cfe0f2;font-size:11px;padding:2px 7px;border-radius:6px;white-space:nowrap}
+.tg.k{border-color:#ff8a2a;color:#fff}.tg.hot{border-color:#e04545;background:#3a0f12ee;color:#fff}.tg.ok{border-color:#2fd27a;background:#0e2a1cee;color:#fff}
+#views{position:absolute;left:8px;bottom:8px;display:flex;gap:6px;flex-wrap:nowrap;z-index:2}
+#views.sm{gap:4px}#views.sm button{padding:0 7px;font-size:11px;min-height:28px}
+#views.up{flex-wrap:wrap;bottom:46px;max-width:calc(100% - 16px)}
+#pill{position:absolute;left:8px;bottom:8px;font-size:12px;background:#0a1320e6;border:1px solid #3a5576;border-radius:8px;padding:4px 9px;max-width:calc(100% - 120px);font-variant-numeric:tabular-nums}
+#pill b{color:#ffb070}
+.ctl{position:absolute;right:8px;bottom:8px;display:flex;gap:6px}
+button{background:#122238dd;border:1px solid #1f3149;color:#e8eef3;border-radius:8px;min-height:30px;padding:0 10px;font:inherit;font-size:12px;cursor:pointer}button.on{background:#ff6a1a;border-color:#ff6a1a;color:#111;font-weight:700}
+</style></head><body>
+<div class="v3" id="v3"><div id="views"></div><div id="pill"></div><div class="ctl"><button id="bLab">Nombres</button><button id="bRst">⌖</button></div></div>
+<script src="vendor/three.min.js"></script><script src="mpd3d-lib2.js"></script>
+<script>
+/* MPD Offshore Trainer · diseñado por Victor Garcia — Sector 6: prueba de presión (tapones de prueba del BOP y de la RCD, unidad de prueba) */
+const T=THREE,$=id=>document.getElementById(id),SCN=(location.hash||'#pt').slice(1);
+const host=$('v3'),R=new T.WebGLRenderer({antialias:true,alpha:true});R.setPixelRatio(Math.min(2,devicePixelRatio));host.prepend(R.domElement);
+const sc=new T.Scene(),cam=new T.PerspectiveCamera(36,1,.1,400);sc.add(new T.HemisphereLight(0xdce9ff,0x1a2b40,.95));const dl=new T.DirectionalLight(0xffffff,.85);dl.position.set(-6,12,9);sc.add(dl);
+const K=MPD3D(T,sc);
+const M=(c,o={})=>new T.MeshStandardMaterial({color:c,metalness:.4,roughness:.45,...o});
+const STEEL=()=>M(0xb7c1cc,{metalness:.7,roughness:.32}),DARK=()=>M(0x2a2f36,{metalness:.5,roughness:.5}),RUB=()=>M(0x1b1b1f,{metalness:.05,roughness:.9});
+const glass=(c,op=.2)=>new T.MeshStandardMaterial({color:c,transparent:true,opacity:op,depthWrite:false,metalness:.1,roughness:.2,side:T.DoubleSide});
+const add=(g,m,p,par=sc)=>{const o=new T.Mesh(g,m);if(p)o.position.set(...p);par.add(o);return o};
+const V3=(...a)=>new T.Vector3(...a);
+let LANG='es';const tr=(es,en)=>LANG==='en'?en:es;
+function tube(a,b,mat,r=.12,par=sc){const A=V3(...a),B=V3(...b),L=A.distanceTo(B),m=new T.Mesh(new T.CylinderGeometry(r,r,L,20),mat);m.position.copy(A).add(B).multiplyScalar(.5);m.quaternion.setFromUnitVectors(V3(0,1,0),B.clone().sub(A).normalize());par.add(m);return m}
+function lathe(pts,mat,seg=40){return new T.Mesh(new T.LatheGeometry(pts.map(([r,y])=>new T.Vector2(r,y)),seg),mat)}
+
+/* ===== columna (y de cada celda = i·C) ===== */
+const C=2.4,CELL={wh:0,dsa:1,ramP:2,ramB:3,ann:4,rcd:5},Y=k=>CELL[k]*C;
+const STK=[['wh','wh'],['dsa','dsa'],['ram','ramP'],['ram','ramB'],['ann','ann'],['rcd','rcd']];const cells={};
+for(const [t,k] of STK){const g=K.stackModel(t,C);g.position.y=Y(k);sc.add(g);cells[k]=g}
+/* quitar los puertos de sensor de la RCD que quedan flotando en la vista en corte */
+if(cells.rcd)cells.rcd.traverse(o=>{const q=o.geometry&&o.geometry.parameters;if(o.isMesh&&q&&q.radiusTop===.07&&q.height===.25)o.visible=false});
+/* arietes: los bloques del modelo se abren/cierran moviéndolos en x */
+const RAMS={ramP:[],ramB:[]};for(const k of ['ramP','ramB'])cells[k].traverse(m=>{if(m.isMesh&&m.geometry.type==='BoxGeometry'&&Math.abs(m.position.y)>.3&&Math.abs(m.position.y)<.5&&(Math.abs(Math.abs(m.position.x)-.5)<.01||Math.abs(Math.abs(m.position.x)-.2)<.01))RAMS[k].push({m,x0:m.position.x,s:Math.sign(m.position.x)})});
+/* elemento del anular (se aprieta hacia el centro al cerrar) */
+let annEl=null;cells.ann.traverse(m=>{if(m.isMesh&&m.material&&m.material.color&&m.material.color.getHex()===0x1b1b1f&&!annEl)annEl=m});
+/* perfil de asiento (bowl) dentro del cabezal */
+add(new T.TorusGeometry(.43,.05,10,40),STEEL(),[0,Y('wh')-.25,0]).rotation.x=Math.PI/2;
+/* revestidor y piso de la bodega */
+tube([0,-1.2,0],[0,-4.5,0],M(0x6f7a88,{metalness:.6}),.58);
+const deck=add(new T.BoxGeometry(11,.18,12),M(0x3d4b5c,{metalness:.3,roughness:.8}),[-.5,-1.32,3]);
+{const gr=new T.GridHelper(12,16,0x56677d,0x56677d);gr.position.set(-.5,-1.22,3);gr.material.transparent=true;gr.material.opacity=.35;sc.add(gr)}
+/* bases de la columna (soportes al piso) */
+for(const s of [-1,1])add(new T.BoxGeometry(.25,.1,2.6),DARK(),[s*1.25,-1.18,0]);
+
+/* ===== salidas laterales ===== */
+/* cabezal: salida lateral (+x) con válvula de compuerta, manómetro y descarga a una cubeta */
+const whv={};{const y=Y('wh')-.35;tube([1.1,y,0],[2.9,y,0],STEEL(),.13).rotation.z=Math.PI/2;
+ const vb=add(new T.BoxGeometry(.5,.5,.42),M(0x2b5fa8,{metalness:.35}),[1.9,y,0]);const st=tube([1.9,y+.25,0],[1.9,y+.75,0],STEEL(),.04);const hw=add(new T.TorusGeometry(.24,.035,8,24),M(0x2b5fa8),[1.9,y+.78,0]);hw.rotation.x=Math.PI/2;
+ const gs=tube([2.45,y+.13,0],[2.45,y+.5,0],STEEL(),.03);const gd=add(new T.CylinderGeometry(.17,.17,.07,24),M(0xf2f4f7),[2.45,y+.62,0]);gd.rotation.x=Math.PI/2;
+ const nd=new T.Mesh(new T.BoxGeometry(.02,.14,.02),new T.MeshBasicMaterial({color:0xe04545}));nd.geometry.translate(0,.06,0);nd.position.set(2.45,y+.62,.05);sc.add(nd);
+ const bk=lathe([[0,0],[.32,0],[.38,.5],[.34,.5],[.29,.04],[0,.04]],M(0x6c7684,{side:T.DoubleSide}));bk.position.set(3.05,-1.23,0);sc.add(bk);
+ tube([2.9,y,0],[3.05,y,0],STEEL(),.13);tube([3.05,y,0],[3.05,y-.35,0],STEEL(),.1);
+ Object.assign(whv,{y,hw,nd,out:V3(3.05,y-.4,0),tag:V3(1.9,y+.5,0)})}
+/* carrete de perforación: salida a la línea de matar (+z) → línea de prueba a la unidad */
+const UNIT=V3(0,-1.23,7.2);
+{const y=Y('dsa');tube([0,y,1.05],[0,y,4.4],STEEL(),.14);for(const z of [1.7,2.6]){add(new T.BoxGeometry(.42,.5,.46),M(z<2?0x2b5fa8:0xc9302c,{metalness:.35}),[0,y,z]);tube([0,y+.25,z],[0,y+.62,z],STEEL(),.04)}
+ add(new T.TorusGeometry(.22,.035,8,24),M(0x2b5fa8),[0,y+.65,1.7]).rotation.x=Math.PI/2;add(new T.BoxGeometry(.34,.3,.34),M(0xc9302c),[0,y+.75,2.6]);
+ tube([0,y,4.4],[0,.3,4.4],STEEL(),.14);tube([0,.3,4.4],[0,.3,6.2],STEEL(),.14);for(const z of [4.4]){add(new T.SphereGeometry(.17,16,12),STEEL(),[0,y,z]);add(new T.SphereGeometry(.17,16,12),STEEL(),[0,.3,z])}
+ for(const z of [2.2,3.6])add(new T.CylinderGeometry(.24,.24,.12,20),DARK(),[0,y,z]).rotation.x=Math.PI/2;
+ /* soporte de la línea */
+ add(new T.BoxGeometry(.3,1.5,.3),DARK(),[0,-.48,4.4])}
+const KILLP=[V3(0,.3,6.2),V3(0,.3,4.4),V3(0,Y('dsa'),4.4),V3(0,Y('dsa'),1.05)];
+/* RCD: salida del flow spool (-x) con HCR y conexión de prueba */
+let hcrB,hcrA;{const y=Y('rcd')-.55;tube([-.95,y,0],[-3.6,y,0],STEEL(),.16).rotation.z=Math.PI/2;hcrB=add(new T.BoxGeometry(.55,.55,.5),M(0xc9302c,{metalness:.35}),[-2.1,y,0]);hcrA=add(new T.CylinderGeometry(.16,.16,.55,16),M(0xc9302c),[-2.1,y+.55,0]);
+ add(new T.CylinderGeometry(.3,.3,.12,24),DARK(),[-3.0,y,0]).rotation.z=Math.PI/2;tube([-3.6,y,0],[-3.6,-1.2,0],STEEL(),.12);add(new T.BoxGeometry(.4,.2,.4),DARK(),[-3.6,-1.15,0]);
+ tube([-3.6,.3,0],[-3.6,.3,5],STEEL(),.09);tube([-3.6,.3,5],[-.9,.3,6.6],STEEL(),.09)}
+const RCDP=[V3(-.9,.3,6.6),V3(-3.6,.3,5),V3(-3.6,.3,0),V3(-3.6,Y('rcd')-.55,0),V3(-.95,Y('rcd')-.55,0)];
+
+/* ===== unidad de prueba (skid con tanque, bomba y registrador) ===== */
+const unit={};{const g=new T.Group();g.position.copy(UNIT);sc.add(g);
+ add(new T.BoxGeometry(3.4,.18,2.4),DARK(),[0,.09,0],g);for(const x of [-1.6,1.6])for(const z of [-1.1,1.1])add(new T.BoxGeometry(.12,2,.12),M(0xe07a1f),[x,1.1,z],g);for(const z of [-1.1,1.1])add(new T.BoxGeometry(3.3,.1,.1),M(0xe07a1f),[0,2.1,z],g);for(const x of [-1.6,1.6])add(new T.BoxGeometry(.1,.1,2.3),M(0xe07a1f),[x,2.1,0],g);
+ const tk=add(new T.CylinderGeometry(.62,.62,1.5,28,1,true),glass(0x9fc3e8,.25),[-.9,1,0],g);add(new T.CylinderGeometry(.64,.64,.06,28),DARK(),[-.9,1.77,0],g);add(new T.CylinderGeometry(.64,.64,.06,28),DARK(),[-.9,.22,0],g);
+ const wl=add(new T.CylinderGeometry(.6,.6,1,28),M(0x3d8fe0,{transparent:true,opacity:.65,roughness:.2}),[-.9,.7,0],g);
+ const pb=add(new T.BoxGeometry(1.1,.6,.8),M(0x2b5fa8,{metalness:.4}),[.75,.55,0],g);const ck=add(new T.CylinderGeometry(.08,.08,.9,12),STEEL(),[.75,.55,0],g);ck.rotation.z=Math.PI/2;
+ const rec=add(new T.CylinderGeometry(.42,.42,.12,32),M(0xf2f4f7),[.75,1.45,-.9],g);rec.rotation.x=Math.PI/2;add(new T.TorusGeometry(.42,.04,8,32),DARK(),[.75,1.45,-.87],g);
+ const nd=new T.Mesh(new T.BoxGeometry(.03,.36,.02),new T.MeshBasicMaterial({color:0xe04545}));nd.geometry.translate(0,.16,0);nd.position.set(.75,1.45,-.82);g.add(nd);add(new T.BoxGeometry(.12,.7,.12),DARK(),[.75,1,-.9],g);
+ /* mangueras de prueba: a la línea de matar y a la salida de la RCD */
+ Object.assign(unit,{g,wl,nd,ck,tag:V3(UNIT.x,UNIT.y+2.4,UNIT.z),tank:V3(UNIT.x-.9,UNIT.y+1.9,UNIT.z)})}
+function hose(pts,col){const cv=new T.CatmullRomCurve3(pts);const m=new T.Mesh(new T.TubeGeometry(cv,60,.07,10),M(col,{roughness:.8,metalness:.1}));sc.add(m);return m}
+const hK=hose([V3(.9,-.65,6.9),V3(.6,-.1,6.6),V3(.2,.3,6.3),V3(0,.3,6.2)],0x22262c),hR=hose([V3(.6,-.65,6.9),V3(-.2,-.2,6.8),V3(-.7,.3,6.65),V3(-.9,.3,6.6)],0x22262c);
+
+/* ===== tapón de prueba del BOP (tipo colgador) en la junta de prueba ===== */
+const plug=new T.Group();sc.add(plug);{plug.add(lathe([[.0,-.32],[.3,-.36],[.41,-.2],[.41,.22],[.33,.3],[.13,.36],[0,.36]],M(0x8a96a6,{metalness:.6,roughness:.35})));
+ const sl=lathe([[.4,-.08],[.45,-.08],[.45,.08],[.4,.08]],RUB());plug.add(sl);const sl2=sl.clone();sl2.position.y=.13;plug.add(sl2);
+ const pt=new T.Mesh(new T.CylinderGeometry(.04,.04,.2,8),DARK());pt.position.set(.2,-.4,0);plug.add(pt)}
+const dp=new T.Group();sc.add(dp);{const L=26;const b=add(new T.CylinderGeometry(.11,.11,L,20),M(0x7d8794,{metalness:.65,roughness:.35}),[0,L/2,0],dp);for(const y of [3.6,12.6,21.6])add(new T.CylinderGeometry(.16,.16,.45,20),M(0x7d8794,{metalness:.65}),[0,y,0],dp)}
+/* inserto de la RCD: ensamble de baleros o tapón de prueba */
+const insB=K.insModel('brg',C),insT=K.insModel('tp',C);sc.add(insB);sc.add(insT);insB.position.y=insT.position.y=Y('rcd');
+/* tapón de prueba de la RCD con paso para la junta de prueba (se instala alrededor de la junta, arriba del tapón del BOP) */
+const insTB=new T.Group();sc.add(insTB);{const SC2=[Math.PI*1.5,Math.PI*2];insTB.add(K.rev([[.17,-.35],[.86,-.35],[.86,.9],[.62,.9],[.62,1.02],[.17,1.02]],K.M(0x9aa3ae,{metalness:.6,roughness:.35}),'steel',SC2,72));
+ for(const y of [.05,.45])insTB.add(K.rev([[.82,y],[.9,y],[.9,y+.1],[.82,y+.1]],K.RUBBER(),'rubber',SC2,72));insTB.add(K.rev([[.115,.15],[.17,.15],[.17,.7],[.115,.7]],K.RUBBER(),'rubber',SC2,72));
+ for(const a of [.6,2.7]){const e=new T.Mesh(new T.TorusGeometry(.07,.022,8,16),K.STEEL());e.position.set(Math.sin(a)*.42,1.1,Math.cos(a)*.42);insTB.add(e)}}
+insTB.position.y=Y('rcd');
+/* el ensamble de baleros se muestra sin tramo de tubería: al final de la prueba ya no hay sarta */
+insB.traverse(m=>{if(m.isMesh&&m.geometry&&m.geometry.type==='CylinderGeometry'&&m.geometry.parameters&&(m.geometry.parameters.height>4||Math.abs(m.geometry.parameters.radiusTop-.27)<.01))m.visible=false});
+/* zona presurizada (volumen bajo prueba) */
+const zmat=new T.MeshBasicMaterial({color:0xff8a2a,transparent:true,opacity:.0,depthWrite:false,side:T.DoubleSide});
+const zone=new T.Mesh(new T.CylinderGeometry(.44,.44,1,32,1,true),zmat);sc.add(zone);const zcap=new T.Mesh(new T.CylinderGeometry(.43,.43,1,32),new T.MeshBasicMaterial({color:0xff8a2a,transparent:true,opacity:0,depthWrite:false}));sc.add(zcap);
+/* goteo (fuga) */
+const drops=[];const dmat=new T.MeshBasicMaterial({color:0x5fb8ff});for(let i=0;i<14;i++){const d=add(new T.SphereGeometry(.045,8,6),dmat,[0,0,0]);d.visible=false;drops.push({m:d,t:i/14})}
+/* partículas de presión en la línea de prueba */
+const pp=[];const pmat=new T.MeshBasicMaterial({color:0x7fd0ff});for(let i=0;i<22;i++){const m=add(new T.SphereGeometry(.06,8,6),pmat,[0,0,0]);m.visible=false;pp.push({m,u:i/22})}
+const curK=new T.CatmullRomCurve3(KILLP,false,'catmullrom',0),curR=new T.CatmullRomCurve3(RCDP,false,'catmullrom',0);
+K.cad(sc);
+
+/* ===== camisa protectora (protective sleeve), PSRT, TP sobre el inserto y perros del latch ===== */
+const slv=K.insModel('wb',C);sc.add(slv);slv.position.y=Y('rcd');
+const psrt=new T.Group();sc.add(psrt);{psrt.add(K.rev([[.12,-.2],[.66,-.2],[.66,.55],[.3,.75],[.12,.75]],K.M(0x2b5fa8,{metalness:.45,roughness:.4}),'paint',null,48));
+ for(const a of [0,Math.PI]){const lug=new T.Mesh(new T.BoxGeometry(.2,.14,.14),K.M(0xe07a1f,{metalness:.4}));lug.position.set(Math.sin(a)*.74,-.05,Math.cos(a)*.74);lug.rotation.y=a;psrt.add(lug)}
+ const st=new T.Mesh(new T.CylinderGeometry(.16,.16,.5,20),K.STEEL());st.position.y=.95;psrt.add(st)}
+const dpR=new T.Group();sc.add(dpR);{const L=22;add(new T.CylinderGeometry(.11,.11,L,20),M(0x7d8794,{metalness:.65,roughness:.35}),[0,L/2,0],dpR);for(const y of [.2,9.2,18.2])add(new T.CylinderGeometry(.16,.16,.45,20),M(0x7d8794,{metalness:.65}),[0,y,0],dpR)}
+const dogs=[];const BRGTOP=(()=>{insB.updateMatrixWorld(true);const b=new T.Box3().setFromObject(insB);return b.max.y-insB.position.y-.05})();
+K.cad(slv);K.cad(psrt);
+
+/* ===== etiquetas ===== */
+const TAGS=[];function tag(fn,cls='',off=null){const d=document.createElement('div');d.className='tg '+cls;host.appendChild(d);const t={d,fn,txt:'',cls,off};if(off){t.ln=document.createElementNS('http://www.w3.org/2000/svg','line');LSVG.appendChild(t.ln);t.dot=document.createElementNS('http://www.w3.org/2000/svg','circle');t.dot.setAttribute('r','2.6');LSVG.appendChild(t.dot)}TAGS.push(t);return t}
+const LSVG=document.createElementNS('http://www.w3.org/2000/svg','svg');LSVG.setAttribute('style','position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible');host.appendChild(LSVG);
+const TG=[['RCD','RCD',()=>V3(-1.2,Y('rcd')+.9,0),[-80,-20]],['Anular','Annular',()=>V3(-1.2,Y('ann'),0),[-80,0]],['Ariete ciego / de corte','Blind / shear ram',()=>V3(-2,Y('ramB'),0),[-70,0]],['Ariete de TP','Pipe ram',()=>V3(-2,Y('ramP'),0),[-70,0]],
+ ['Carrete de perforación','Drilling spool',()=>V3(-1.1,Y('dsa'),0),[-80,0]],['Cabezal','Wellhead',()=>V3(-1.2,Y('wh'),0),[-80,10]],['Válvula lateral del cabezal','Wellhead side valve',()=>whv.tag,[60,-30]],
+ ['Línea de matar ← rig choke manifold','Kill line ← rig choke manifold',()=>V3(0,Y('dsa')+.3,3.2),[70,-30]],['HGV1 · HCR 7-1/16" → choke MPD','HGV1 · HCR 7-1/16" → MPD choke',()=>V3(-2.1,Y('rcd')-.3,0),[-60,-50]],['Unidad de cementación','Cementing unit',()=>unit.tag,[60,-20]],['Salida del flow spool (HCR)','Flow spool outlet (HCR)',()=>V3(-2.1,Y('rcd')+.2,0),[-60,-30]]];
+const TGL=TG.map(([es,en,fn,off])=>{const t=tag(fn,'',off);t.es=es;t.en=en;return t});
+const tPlug=tag(()=>plug.position.clone().add(V3(.4,.4,0)),'k',[70,10]),tIns=tag(()=>V3(.9,Y('rcd')+1.6,0),'k',[70,-20]),tLeak=tag(()=>V3(0,0,0),'hot',[60,-30]);
+const tDog=tag(()=>V3(.95,Y('rcd')+.45,.3),'k',[80,-10]),tSlv=tag(()=>V3(.9,Y('rcd')+.5+(A.slvUp||0)*6,0),'k',[80,20]);
+let LAB=false;
+
+/* ===== estado ===== */
+let S={slv:false,slvUp:0,psrt:false,psrtDown:0,rot:0,dpR:false,latch:true,wob:0,cup:false,plug:0,plugOn:false,dp:false,ramP:0,ramB:0,ann:0,ins:'none',insUp:0,whv:false,line:null,P:0,Pmax:3000,tank:.8,leak:'none',pump:false,cap:''};
+const A={slvUp:0,psrtDown:0,rot:0,latch:1,plug:0,ramP:0,ramB:0,ann:0,insUp:0,P:0,tank:.8,dpOut:1};/* valores animados */
+const PLUG_TOP=Y('rcd')+7,PLUG_SEAT=Y('wh')-.05;
+function zoneBounds(){/* volumen presurizado según la entrada de presión y lo que está cerrado */
+ if(S.line==='kill'){const lo=S.plugOn&&S.plug>.98?PLUG_SEAT+.36:Y('wh')-1.2;let hi=null;if(A.ramP>.9&&S.dp)hi=Y('ramP')-.15;else if(A.ramB>.9&&!S.dp)hi=Y('ramB')-.15;else if(A.ann>.9)hi=Y('ann')+.1;else if(S.ins==='tp'&&A.insUp<.02)hi=Y('rcd')-.35;else if(S.ins==='brg'&&A.insUp<.02&&S.dp)hi=Y('rcd')+.3;return hi?[lo,hi]:null}
+ if(S.line==='rcd'){const hi=S.ins==='tp'&&A.insUp<.02?Y('rcd')-.35:S.ins==='brg'&&A.insUp<.02&&S.dp?Y('rcd')+.3:null;let lo=null;if(A.ann>.9)lo=Y('ann')+.1;else if(A.ramB>.9&&!S.dp)lo=Y('ramB')+.15;else if(A.ramP>.9&&S.dp)lo=Y('ramP')+.15;else if(S.plugOn&&A.plug>.98)lo=PLUG_SEAT+.36;return hi&&lo?[lo,hi]:null}
+ return null}
+function onState(){$('pill').innerHTML=S.cap||(S.line?`${tr('Presión de prueba','Test pressure')}: <b>${Math.round(A.P).toLocaleString('en-US')} psi</b>`:tr('Columna del BOP y RCD en corte','BOP stack and RCD in section'));
+ for(const t of TGL)t.txt=tr(t.es,t.en);tPlug.txt=S.plugOn?(S.cup?tr('Copa de prueba del BOP','BOP test cup'):tr('Tapón de prueba del BOP','BOP test plug')):'';tDog.txt='';tSlv.txt=S.slv?tr('Camisa protectora','Protective sleeve'):'';tIns.txt=S.psrt?tr('PSRT (herramienta de la camisa)','PSRT (sleeve running tool)'):S.ins==='tp'?tr('Tapón de prueba de la RCD','RCD test plug'):S.ins==='brg'?tr('Ensamble de baleros','Bearing assembly'):'';
+ tLeak.txt=S.leak==='wh'?tr('Fuga por el tapón: sale por la válvula lateral','Leak past the plug: flowing at the side valve'):S.leak==='flange'?tr('Fuga en la brida','Flange leak'):S.leak==='hcr'?tr('Fuga por la HCR','Leak through the HCR'):'';
+ tLeak.fn=S.leak==='wh'?()=>whv.out.clone():S.leak==='flange'?()=>V3(0,Y('dsa')+1.2,.9):()=>V3(-2.1,Y('rcd')+.27,0)}
+/* ===== cámara ===== */
+const V={az:-.6,el:.22,d:30,tgt:V3(0,6,2)},VG={};let VIEWS={};
+function setCam(){const fit=Math.max(1,1.3/Math.max(.3,cam.aspect)),D=V.d*fit;cam.position.set(V.tgt.x+D*Math.cos(V.el)*Math.sin(V.az),V.tgt.y+D*Math.sin(V.el),V.tgt.z+D*Math.cos(V.el)*Math.cos(V.az));cam.lookAt(V.tgt)}
+function go(k){const v=VIEWS[k];if(!v)return;Object.assign(VG,{az:v.az,el:v.el,d:v.d,t:V3(...v.t)});document.querySelectorAll('#views button').forEach(b=>b.classList.toggle('on',b.dataset.v===k))}
+function views(list){VIEWS={};$('views').innerHTML=list.map(([k,es,en,v],i)=>{VIEWS[k]=v;return `<button data-v="${k}" data-es="${es}" data-en="${en}" class="${i?'':'on'}">${tr(es,en)}</button>`}).join('');document.querySelectorAll('#views button').forEach(b=>b.onclick=()=>go(b.dataset.v));const v=list[0][3];Object.assign(V,{az:v.az,el:v.el,d:v.d,tgt:V3(...v.t)})}
+views([['all','Todo','All',{az:-.62,el:.2,d:27,t:[0,6.2,2.2]}],['wh','Cabezal y tapón','Wellhead & plug',{az:-.75,el:.18,d:9,t:[.6,.6,.8]}],['rcd','RCD','RCD',{az:-.75,el:.16,d:9,t:[-.6,Y('rcd'),0]}],['unit','Unidad de cementación','Cementing unit',{az:-.2,el:.3,d:10,t:[0,.6,6]}]]);
+$('bRst').onclick=()=>go(Object.keys(VIEWS)[0]);$('bLab').onclick=e=>{LAB=e.target.classList.toggle('on')};
+const ptr=new Map();let drag=null,pinch=null;
+const PAN=(dx,dy)=>{VG.az=null;const k=V.d*.0016,rt=new T.Vector3(),upv=new T.Vector3();cam.matrixWorld.extractBasis(rt,upv,new T.Vector3());V.tgt.addScaledVector(rt,-dx*k).addScaledVector(upv,dy*k)};R.domElement.addEventListener('contextmenu',e=>e.preventDefault());
+R.domElement.addEventListener('pointerdown',e=>{R.domElement.setPointerCapture(e.pointerId);ptr.set(e.pointerId,{x:e.clientX,y:e.clientY});VG.az=null;if(ptr.size===2){const [a,b]=[...ptr.values()];pinch={d:Math.hypot(a.x-b.x,a.y-b.y),v:V.d}}drag={x:e.clientX,y:e.clientY,pan:e.button===2||e.shiftKey||e.ctrlKey}});
+R.domElement.addEventListener('pointermove',e=>{if(!ptr.has(e.pointerId))return;ptr.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pinch&&ptr.size===2){const [a,b]=[...ptr.values()];V.d=Math.min(80,Math.max(3,pinch.v*pinch.d/Math.hypot(a.x-b.x,a.y-b.y)));const mx=(a.x+b.x)/2,my=(a.y+b.y)/2;if(pinch.mx!=null)PAN(mx-pinch.mx,my-pinch.my);pinch.mx=mx;pinch.my=my;return}if(!drag)return;if(drag.pan){PAN(e.clientX-drag.x,e.clientY-drag.y);drag.x=e.clientX;drag.y=e.clientY;return}V.az-=(e.clientX-drag.x)*.007;V.el=Math.min(1.5,Math.max(-1.2,V.el+(e.clientY-drag.y)*.005));drag={x:e.clientX,y:e.clientY}});
+const up=e=>{ptr.delete(e.pointerId);if(ptr.size<2)pinch=null;drag=null};R.domElement.addEventListener('pointerup',up);R.domElement.addEventListener('pointercancel',up);
+R.domElement.addEventListener('wheel',e=>{e.preventDefault();VG.az=null;V.d=Math.min(80,Math.max(3,V.d*(e.deltaY>0?1.1:.9)))},{passive:false});
+addEventListener('message',e=>{const d=e.data;if(!d||d.type!=='eq')return;if(d.lang&&d.lang!==LANG){LANG=d.lang;document.querySelectorAll('#views button').forEach(b=>b.textContent=tr(b.dataset.es,b.dataset.en));$('bLab').textContent=tr('Nombres','Labels')}if(d.view&&d.view!==S.view)setTimeout(()=>go(d.view),30);S={...S,...d};if(d.snap){Object.assign(A,{slvUp:S.slvUp||0,psrtDown:S.psrtDown||0,rot:S.rot||0,latch:S.latch?1:0,plug:S.plugOn?(S.plug||0):0,ramP:S.ramP||0,ramB:S.ramB||0,ann:S.ann||0,insUp:S.insUp||0,P:S.P||0,dpOut:S.dp?0:1})}onState()});
+/* agua desplazada por la HCR hacia el choke MPD al instalar el tapón de prueba de la RCD */
+const DSP=[V3(-.95,Y('rcd')-.55,0),V3(-3.6,Y('rcd')-.55,0),V3(-3.6,-1.1,0)],dsp=[];const dsm=new T.MeshBasicMaterial({color:0x5fb8ff});for(let i=0;i<16;i++){const m=add(new T.SphereGeometry(.07,8,6),dsm,[0,0,0]);m.visible=false;dsp.push({m,u:i/16})}
+const pathAt=(P,u)=>{const L=[0];for(let i=1;i<P.length;i++)L.push(L[i-1]+P[i].distanceTo(P[i-1]));const d=u*L.at(-1);let i=1;while(i<L.length-1&&L[i]<d)i++;return P[i-1].clone().lerp(P[i],(d-L[i-1])/(L[i]-L[i-1]))};
+/* ===== animación ===== */
+function onTick(dt){const k=Math.min(1,dt*2.2);
+ A.plug+=((S.plugOn?S.plug:0)-A.plug)*Math.min(1,dt*1.4);A.dpOut+=((S.dp?0:1)-A.dpOut)*Math.min(1,dt*1.2);A.ramP+=(S.ramP-A.ramP)*k;A.ramB+=(S.ramB-A.ramB)*k;A.ann+=(S.ann-A.ann)*k;A.insUp+=(S.insUp-A.insUp)*Math.min(1,dt*1.5);if(!isFinite(S.P))S.P=0;A.P+=(S.P-A.P)*Math.min(1,dt*3);if(!isFinite(A.P))A.P=0;A.tank+=(S.tank-A.tank)*k;
+ const py=PLUG_TOP+(PLUG_SEAT-PLUG_TOP)*A.plug;plug.visible=S.plugOn;plug.position.y=py;dp.visible=S.dp||A.dpOut<.97;dp.position.y=(S.plugOn?py+.36:Y('wh')+.2)+A.dpOut*14;
+ for(const k2 of ['ramP','ramB'])for(const r of RAMS[k2])r.m.position.x=r.x0+r.s*(1-A[k2])*.42;
+ if(annEl){const s=1-.28*A.ann;annEl.scale.set(s,1,s)}
+ {const on=S.hcr!==false&&S.hcr!==undefined?S.hcr:false;hcrB.material.color.setHex(on?0x2fd27a:0xc9302c);hcrA.material.color.setHex(on?0x2fd27a:0xc9302c);const fl=on&&(S.disp||(S.ins==='tp'&&A.insUp>.02&&A.insUp<.98));for(const q of dsp){q.m.visible=!!fl;if(fl){q.u=(q.u+dt*.6)%1;q.m.position.copy(pathAt(DSP,q.u))}}}
+ insB.visible=S.ins==='brg';insT.visible=S.ins==='tp'&&!S.dp;insTB.visible=S.ins==='tp'&&S.dp;const iy=Y('rcd')+A.insUp*6;insB.position.y=insT.position.y=insTB.position.y=iy;
+ whv.hw.rotation.z=S.whv?1.2:0;whv.nd.rotation.z=-(-2.2+4.4*Math.min(1,(S.leak==='wh'&&S.whv?.15:0)));
+ unit.wl.scale.y=Math.max(.02,A.tank);unit.wl.position.y=.25+.6*A.tank;unit.nd.rotation.z=-(-2.2+4.4*Math.min(1,A.P/S.Pmax));if(S.pump)unit.ck.rotation.x+=dt*14;
+ hK.material.color.setHex(S.line==='kill'?0x3d8fe0:0x22262c);hR.material.color.setHex(S.line==='rcd'?0x3d8fe0:0x22262c);
+ const zb=zoneBounds();if(zb&&S.line){const [lo,hi]=zb;zone.visible=zcap.visible=true;zone.scale.set(1,Math.max(.01,hi-lo),1);zone.position.y=(lo+hi)/2;zcap.scale.copy(zone.scale);zcap.position.copy(zone.position);const op=.08+.32*Math.min(1,A.P/Math.max(1,S.Pmax));zmat.opacity=op;zcap.material.opacity=op*.55}else{zone.visible=zcap.visible=false}
+ /* partículas en la línea mientras se bombea */
+ const cur=S.line==='kill'?curK:S.line==='rcd'?curR:null;for(const q of pp){q.m.visible=!!cur&&S.pump;if(!q.m.visible)continue;q.u=(q.u+dt*.35)%1;q.m.position.copy(cur.getPointAt(q.u))}
+ /* goteo por la válvula lateral o en el punto de fuga */
+ const lk=S.leak!=='none'&&A.P>30&&(S.leak!=='wh'||S.whv);const src=S.leak==='wh'?whv.out:S.leak==='flange'?V3(0,Y('dsa')+1.15,.95):V3(-2.1,Y('rcd'),0);
+ for(const d of drops){d.m.visible=lk;if(!lk)continue;d.t=(d.t+dt*.9)%1;d.m.position.set(src.x+Math.sin(d.t*40)*.03,src.y-d.t*(S.leak==='wh'?.9:1.6),src.z)}
+ if(S.leak==='wh'&&!S.whv)tLeak.txt='';
+ A.slvUp+=(S.slvUp-A.slvUp)*Math.min(1,dt*1.1);A.psrtDown+=(S.psrtDown-A.psrtDown)*Math.min(1,dt*1.1);A.rot+=(S.rot-A.rot)*Math.min(1,dt*2);A.latch+=((S.latch?1:0)-A.latch)*Math.min(1,dt*2.5);
+ slv.visible=!!S.slv;slv.position.y=Y('rcd')+A.slvUp*6;
+ const pY=S.slv?Y('rcd')+.62+A.slvUp*6+(1-A.psrtDown)*6:Y('rcd')+7;psrt.visible=!!S.psrt;psrt.position.y=pY;psrt.rotation.y=Math.PI/2-A.rot*Math.PI/2;
+ const iy2=Y('rcd')+A.insUp*6;dpR.visible=!!S.psrt||(!!S.dpR&&(S.ins==='tp'||S.ins==='brg'));dpR.position.y=S.psrt?pY+1.15:iy2+(S.ins==='brg'?Math.min(BRGTOP,1.0):1.85);
+ for(const d of dogs){const r=1.06-.14*A.latch;d.m.position.set(Math.sin(d.a)*r,Y('rcd')+.45,Math.cos(d.a)*r)}
+}
+let last=performance.now(),LW=0,LH=0;
+function resize(){LW=host.clientWidth;LH=host.clientHeight;R.setSize(LW,LH);cam.aspect=LW/LH;cam.updateProjectionMatrix()}
+function proj(v){const p=v.clone().project(cam);return [(p.x+1)/2*host.clientWidth,(1-p.y)/2*host.clientHeight,p.z]}
+function layBar(){const v=$('views'),p=$('pill'),c=document.querySelector('.ctl');if(!v||!p||!c)return;const W=host.clientWidth,L=(p.offsetWidth&&p.style.display!=='none'?p.offsetLeft+p.offsetWidth:0)+8,Rr=W-c.offsetLeft+8,sp=W-L-Rr;
+ v.classList.remove('up','sm');let w=v.scrollWidth;if(w>sp){v.classList.add('sm');w=v.scrollWidth}if(w>sp){v.classList.add('up');v.style.left='8px';return}v.style.left=Math.round(L+(sp-w)/2)+'px'}
+let LBF=0;function loop(now){if((LBF++)%15===0)layBar();const dt=Math.min(.05,(now-last)/1000);last=now;if(host.clientWidth!==LW||host.clientHeight!==LH)resize();
+ if(VG.az!=null){const k=Math.min(1,dt*4);const da=VG.az-V.az;V.az+=da*k;V.el+=(VG.el-V.el)*k;V.d+=(VG.d-V.d)*k;V.tgt.lerp(VG.t,k);if(Math.abs(da)<.002&&Math.abs(VG.d-V.d)<.02&&V.tgt.distanceTo(VG.t)<.02)VG.az=null}setCam();
+ onTick(dt);if(S.line&&(LBF%6===0))onState();R.render(sc,cam);
+ for(const t of TAGS){const [x,y,z]=proj(t.fn());const show=(LAB||t.cls==='hot')&&z<1&&t.txt&&(host.clientWidth>520||t.cls);t.d.style.display=show?'block':'none';if(t.ln){const v=show?'visible':'hidden';t.ln.style.visibility=v;t.dot.style.visibility=v}if(show){let lx=x,ly=y;if(t.off){const hw=(t.d.offsetWidth||80)/2+4;lx=Math.min(host.clientWidth-hw,Math.max(hw,x+t.off[0]));ly=Math.min(host.clientHeight-(host.clientWidth<700?96:52),Math.max(24,y+t.off[1]));const col=t.cls==='hot'?'#ff6b6b':t.cls==='ok'?'#2fd27a':'#8fb3d9';t.ln.setAttribute('x1',x);t.ln.setAttribute('y1',y);t.ln.setAttribute('x2',lx);t.ln.setAttribute('y2',ly+(t.off[1]<0?0:-18));t.ln.setAttribute('stroke',col);t.ln.setAttribute('stroke-width','1.4');t.dot.setAttribute('cx',x);t.dot.setAttribute('cy',y);t.dot.setAttribute('fill',col)}t.d.style.left=lx+'px';t.d.style.top=ly+'px';if(t.d.textContent!==t.txt)t.d.textContent=t.txt;const c='tg '+t.cls;if(t.d.className!==c)t.d.className=c}}
+ requestAnimationFrame(loop)}
+onState();setCam();requestAnimationFrame(loop);if(self!==top)parent.postMessage({type:'eqready',scn:SCN},'*');
+window.__pt={set:d=>{S={...S,...d};onState()},A,go};
+</script></body></html>

@@ -273,7 +273,7 @@ if(SCN==='cx'){ /* nivel 5.3: conexión completa con MPD · equipo completo esti
  const rB=route([[SPX,1.6,SPZ],[SPX-2.6,1.6,SPZ],[SPX-2.6,.1,SPZ]],{n:14,col:IN,size:.07});
  /* ---- etiquetas (con línea guía) ---- */
  const tSPP=tag(()=>V3(SPX+.5,2.8,SPZ),'',[-60,-50]),tTD=tag(()=>TD.position.clone().add(V3(.6,.8,0)),'',[60,-40]),tRCD=tag(()=>V3(.8,6.2,0),'',[50,-50]),tCH=tag(()=>V3(13,3.9,0),'',[-70,-45]),tCOR=tag(()=>V3(CX,3,0),'',[0,-95]),tMGS=tag(()=>V3(23.6,4.6,0),'',[70,-30]),tAX=tag(()=>V3(-13,1.8,4.2),'',[-30,-50]),tMP=tag(()=>V3(-13,1.8,-5),'',[-30,-60]),tBH=tag(()=>V3(0,WY+.4,0),'',[70,-20]),tFL=tag(()=>V3(0,STK+SL*.5,0),'',[70,0]);
- views([['all','Equipo completo','Whole rig',{az:-.55,el:.18,d:54,t:[5,6,0]}],['flr','Piso y top drive','Floor and top drive',{az:-.6,el:.12,d:26,t:[-1.5,13.5,0]}],['mfd','Manifold y Coriolis','Manifold and Coriolis',{az:-.25,el:.3,d:17,t:[16,2.2,0]}],['well','Pozo','Well',{az:-.4,el:.08,d:26,t:[0,-3,0]}]]);
+ views([['all','Equipo completo','Whole rig',{az:-.55,el:.16,d:47,t:[4,8.5,0]}],['flr','Piso y top drive','Floor and top drive',{az:-.6,el:.12,d:26,t:[-1.5,13.5,0]}],['mfd','Manifold y Coriolis','Manifold and Coriolis',{az:-.25,el:.3,d:17,t:[16,2.2,0]}],['well','Pozo','Well',{az:-.4,el:.08,d:26,t:[0,-3,0]}]]);
  let tdNow=-1;
  onState=()=>{const td=S.td||0;
   /* top drive: 0 perforando (abajo) · 0–.2 desconecta · .2–.6 sube con la lingada · .6–.8 baja y emboca · .8–1 enrosca */
